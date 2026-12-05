@@ -5,6 +5,12 @@ up to 0.9.0 on TestPyPI are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.19.0] - 2026-12-05
+### Changed
+- On ingots 0.39: the anonymous caller `ANONYMOUS`, with no permissions,
+  in place of the provider of the callers; the base of the commands
+  running an operation in `ingots.defaults.cli`.
+
 ## [0.18.0] - 2026-11-27
 ### Changed
 - On ingots 0.38: the command line a domain of the defaults, its runner
