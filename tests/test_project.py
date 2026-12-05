@@ -5,13 +5,14 @@ import typing as t
 import unittest
 from unittest import mock
 
+from ingots.defaults import Project
+from ingots.defaults.cli import CommandRunner
+
 import ingot_pymongo
 from ingot_pymongo.__main__ import main
 from ingot_pymongo.logging import MongoDbLoggingUnit
 from ingot_pymongo.settings import MongoDbSettingsUnit
 from ingot_pymongo.settings.configs import MongoDbConfigs
-from ingots.defaults import Project
-from ingots.defaults.cli import CommandRunner
 
 
 class ProjectTestCase(unittest.TestCase):
