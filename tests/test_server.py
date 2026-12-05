@@ -9,9 +9,10 @@ import typing as t
 import unittest
 from unittest import mock
 
+from pymongo.errors import OperationFailure
+
 from ingot_pymongo import MongoDbProject
 from ingot_pymongo.mongodb.clients import DefaultMongoDbClient
-from pymongo.errors import OperationFailure
 
 PORT = os.environ.get("INGOT_PYMONGO_TEST_PORT")
 

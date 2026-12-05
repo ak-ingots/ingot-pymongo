@@ -6,12 +6,13 @@ import typing as t
 import unittest
 from unittest import mock
 
-from ingot_pymongo import MongoDbProject
-from ingot_pymongo.mongodb.clients import DefaultMongoDbClient, base
 from ingots.defaults.cli import CommandRunner
 from pymongo import AsyncMongoClient
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import ServerSelectionTimeoutError
+
+from ingot_pymongo import MongoDbProject
+from ingot_pymongo.mongodb.clients import DefaultMongoDbClient, base
 
 
 def find_closed_port() -> int:
