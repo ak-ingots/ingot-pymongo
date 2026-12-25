@@ -19,6 +19,12 @@ A library (ADR 0003), Python >= 3.14, part of the
 - `mongodb/`: the MongoDB unit; `clients/` the clients, `BaseMongoDbClient`,
   a component holding PyMongo's `AsyncMongoClient`, with hooks for its
   configs; `DefaultMongoDbClient` on `MONGODB_DEFAULT_*`.
+- `py_bootstrap/`, the domain `ingot-pymongo` of ak-py-bootstrap (entry
+  point `py_bootstrap`): `project/` (`ingot-pymongo/project`, including
+  `ingots/project` and owning its files that differ: `project.py`,
+  `settings.py`, `logging.py`, `mongodb.py`); the templates are plain, and
+  no tool of the checks reads them (`*.tmpl`). The domain test is
+  `tests/py_bootstrap/`.
 - `tests/test_readme.py` runs the README for consumers; `make integration`
   runs `tests/test_server.py` against the MongoDB of `docker-compose.yml`,
   in `make check` too: it needs Docker. `python -m ingot_pymongo` runs the

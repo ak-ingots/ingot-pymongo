@@ -119,6 +119,24 @@ Set as environment variables with the prefix of the project
 | `MONGODB_DEFAULT_SERVER_SELECTION_TIMEOUT` | `30.0` | the seconds a query waits for the server before it fails |
 | `MONGODB_DEFAULT_IS_PING_ON_START` | `True` | whether to ping the server on start |
 
+### Bootstraps
+
+The addon ships a bootstrap of [ak-py-bootstrap](https://ak-py-bootstrap.readthedocs.io/en/stable/),
+run by `uvx --from ak-py-bootstrap --with ingot-pymongo bootstrap ...`, or by
+`uv run bootstrap` in a package with `ak-py-bootstrap` among its dev
+dependencies.
+
+`ingot-pymongo/project` writes the project of an application that works with
+MongoDB, over `ingots/project` (which it includes, with its `--name` and
+`--parent`): the settings, logging and MongoDB units over those of the addon,
+an entry point and a test. With no name it is a flat application; with one, a
+package:
+
+```sh
+uvx --from ak-py-bootstrap --with ingot-pymongo bootstrap build ingot-pymongo/project \
+    --name demo-shop --parent shop
+```
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/), `make` and Docker, for the
