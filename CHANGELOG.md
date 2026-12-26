@@ -5,6 +5,21 @@ up to 0.9.0 on TestPyPI are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.22.0] - 2026-12-26
+### Changed
+- Moved on to ingots 0.42.
+
+### Fixed
+- A start cancelled during the ping closes its client. A user with no password
+  fails the start with "A password is required" of PyMongo, not the first query;
+  a mechanism that takes none, `MONGODB-X509`, is given none: PyMongo refused it.
+
+### Security
+- **Breaking:** a `MONGODB_DEFAULT_HOST` with a user and a password in it,
+  `mongodb://app:secret@db.example`, fails the start: the logs told it whole. Give
+  them in `MONGODB_DEFAULT_USER` and `MONGODB_DEFAULT_PASSWORD`; a URI without
+  them is taken as before.
+
 ## [0.21.0] - 2026-12-25
 ### Added
 - Added the bootstrap `ingot-pymongo/project`, a project that works with MongoDB: its settings, logging and MongoDB units, the project, an entry point and a test, flat or as a package.
