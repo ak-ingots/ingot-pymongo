@@ -112,11 +112,11 @@ Set as environment variables with the prefix of the project
 | Name | Default | Meaning |
 |---|---|---|
 | `MONGODB_LOGGING_LEVEL` | `INFO` | the level of the logger of the addon, `ingot_pymongo` |
-| `MONGODB_DEFAULT_HOST` | `localhost` | the host of the server |
+| `MONGODB_DEFAULT_HOST` | `localhost` | the host of the server, or a URI, `mongodb+srv://db.example`, with no user and password in it |
 | `MONGODB_DEFAULT_PORT` | `27017` | the port of the server |
 | `MONGODB_DEFAULT_USER` | | the user to authenticate as; empty for none |
-| `MONGODB_DEFAULT_PASSWORD` | | the password of the user, a secret |
-| `MONGODB_DEFAULT_SERVER_SELECTION_TIMEOUT` | `30.0` | the seconds a query waits for the server before it fails |
+| `MONGODB_DEFAULT_PASSWORD` | | the password of the user, a secret; empty for a mechanism without one, X.509 |
+| `MONGODB_DEFAULT_SERVER_SELECTION_TIMEOUT` | `30.0` | the seconds a query waits to find the server; its reply is waited for by the options `socketTimeoutMS` and `timeoutMS` |
 | `MONGODB_DEFAULT_IS_PING_ON_START` | `True` | whether to ping the server on start |
 
 ### Bootstraps

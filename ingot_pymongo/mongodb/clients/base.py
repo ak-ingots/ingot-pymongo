@@ -5,7 +5,7 @@ __all__ = ("BaseMongoDbClient",)
 import logging
 import typing as t
 
-from ingots.puer import Component
+from ingots.puer import Component, UserError
 from pymongo import AsyncMongoClient
 
 if t.TYPE_CHECKING:
@@ -47,7 +47,8 @@ class BaseMongoDbClient(Component):
 
     @t.override
     def __repr__(self) -> str:
-        return f"<{type(self).__qualname__} {self._get_host()}:{self._get_port()}>"
+        host = self._get_host().rpartition("@")[2]  # no credentials in the logs
+        return f"<{type(self).__qualname__} {host}:{self._get_port()}>"
 
     def get_database(self, name: str) -> "AsyncDatabase[Document]":
         """
@@ -59,11 +60,18 @@ class BaseMongoDbClient(Component):
     @t.override
     async def _configure(self) -> None:
         user = self._get_user()
+        host = self._get_host()
+        if "@" in host:
+            raise UserError(
+                f"{self.full_name}: the host holds credentials, which the logs "
+                f"would tell: give them as the user and the password"
+            )
         client: AsyncMongoClient[Document] = AsyncMongoClient(
-            host=self._get_host(),
+            host=host,
             port=self._get_port(),
             username=user or None,
-            password=self._get_password() if user else None,
+            # an empty one is none: PyMongo tells where it needs one
+            password=(self._get_password() or None) if user else None,
             serverSelectionTimeoutMS=self._get_server_selection_timeout() * 1000,
             **self._get_options(),
         )
@@ -71,7 +79,7 @@ class BaseMongoDbClient(Component):
         if self._is_ping_on_start():
             try:
                 await client.admin.command("ping")
-            except Exception:
+            except BaseException:  # a cancellation too
                 await client.close()
                 raise
             logger.info("%r: connected%s", self, as_user)
@@ -85,7 +93,7 @@ class BaseMongoDbClient(Component):
         logger.info("%r: closed", self)
 
     def _get_host(self) -> str:
-        """The host of the server."""
+        """The host of the server, or a URI of it with no credentials."""
         raise NotImplementedError(f"{type(self).__qualname__}._get_host")
 
     def _get_port(self) -> int:
@@ -101,7 +109,11 @@ class BaseMongoDbClient(Component):
         raise NotImplementedError(f"{type(self).__qualname__}._get_password")
 
     def _get_server_selection_timeout(self) -> float:
-        """The seconds a query waits for a server to reach before it fails."""
+        """
+        The seconds a query waits to find a server to send it to; not the
+        time of its reply, ``socketTimeoutMS`` and ``timeoutMS`` of the
+        options.
+        """
         raise NotImplementedError(
             f"{type(self).__qualname__}._get_server_selection_timeout"
         )

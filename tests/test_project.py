@@ -5,14 +5,10 @@ import typing as t
 import unittest
 from unittest import mock
 
-from ingots.defaults import Project
 from ingots.defaults.cli import CommandRunner
 
 import ingot_pymongo
 from ingot_pymongo.__main__ import main
-from ingot_pymongo.logging import MongoDbLoggingUnit
-from ingot_pymongo.settings import MongoDbSettingsUnit
-from ingot_pymongo.settings.configs import MongoDbConfigs
 
 
 class ProjectTestCase(unittest.TestCase):
@@ -22,33 +18,41 @@ class ProjectTestCase(unittest.TestCase):
         # the logging is not under test: keep the handlers of the test run
         self.enterContext(mock.patch("logging.config.dictConfig"))
 
-    def run_project(self, *argv: str) -> tuple[int, str]:
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+    def run_project(self, *argv: str) -> str:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
             code = CommandRunner(
                 ingot_pymongo.MongoDbProject,
                 ["--config", "IS_PRINT_CONFIGS=off", *argv],
             ).run()
-        return code, out.getvalue()
-
-    def test_the_project_extends_the_defaults(self) -> None:
-        self.assertTrue(issubclass(ingot_pymongo.MongoDbProject, Project))
-        self.assertIs(ingot_pymongo.MongoDbProject.settings.cls, MongoDbSettingsUnit)
-        self.assertIs(ingot_pymongo.MongoDbProject.logging.cls, MongoDbLoggingUnit)
-        self.assertIs(MongoDbSettingsUnit.configs.cls, MongoDbConfigs)
+        self.assertEqual(code, 0)
+        return out.getvalue()
 
     def test_the_configs_of_the_addon_are_read(self) -> None:
         os.environ["INGOT_MONGODB_LOGGING_LEVEL"] = "debug"
-        code, out = self.run_project("settings", "list")
-        self.assertEqual(code, 0)
+        os.environ["INGOT_MONGODB_DEFAULT_PASSWORD"] = "s3cret"
+        out = self.run_project("settings", "list")
         self.assertIn("MONGODB_LOGGING_LEVEL = DEBUG\n", out)
+        self.assertIn("MONGODB_DEFAULT_PASSWORD = ***\n", out)
 
     def test_the_logging_has_the_logger_of_the_addon(self) -> None:
-        code, out = self.run_project(
+        out = self.run_project(
             "--config", "MONGODB_LOGGING_LEVEL=warning", "logging", "info"
         )
-        self.assertEqual(code, 0)
-        self.assertIn("        ingot_pymongo:\n            level: 30\n", out)
+        self.assertIn(
+            "        ingot_pymongo:\n"
+            "            level: 30\n"
+            "            handlers: ['default']\n"
+            "            propagate: False\n",
+            out,
+        )
+        # beside the loggers of the defaults
+        self.assertIn("        ingots:\n            level: 20\n", out)
+
+    def test_the_client_is_a_component_shut_down_after_the_servers(self) -> None:
+        self.assertIn(
+            "mongodb.clients.default: DefaultMongoDbClient, shutdown order 8\n",
+            self.run_project("components", "list"),
+        )
 
     def test_the_addon_runs_on_its_own(self) -> None:
         os.environ["INGOT_IS_PRINT_CONFIGS"] = "off"

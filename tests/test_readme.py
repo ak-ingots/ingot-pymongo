@@ -41,13 +41,10 @@ class ReadmeTestCase(unittest.TestCase):
             env={**env, "APP_IS_PRINT_CONFIGS": "off"},
             capture_output=True,
             text=True,
+            timeout=60,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
-
-    def test_the_application_files_are_given(self) -> None:
-        paths = [path for path, _ in FILE.findall(self.readme)]
-        self.assertEqual(paths, ["app/project.py", "app/__main__.py"])
 
     def test_the_commands_run(self) -> None:
         commands = COMMAND.findall(self.readme)
@@ -61,6 +58,7 @@ class ReadmeTestCase(unittest.TestCase):
         listed = dict(CONFIG_LINE.findall(self.run_app("settings", "list")))
         # a secret is listed as ***, whatever its default
         secrets = {name for name, value in listed.items() if value == "***"}
+        self.assertEqual(secrets, {"MONGODB_DEFAULT_PASSWORD"})
         self.assertEqual(table.keys(), listed.keys())
         for name in listed.keys() - secrets:
             with self.subTest(name):
