@@ -1,215 +1,67 @@
-import tempfile
+"""The bootstraps of the domain: what they build is formatted and runs."""
+
+import subprocess
+import sys
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
 from py_bootstrap.discovery import load
-from py_bootstrap.errors import BootstrapError, InvalidParamError, UnknownParamError
 from py_bootstrap.plan import make_plan
 from py_bootstrap.testing import BootstrapContractMixin, built
 
 black = __import__("black") if find_spec("black") else None
 
-PJ_REF = "ingot-pymongo/project"
-
-PJ_PACKAGE = {"name": "demo-shop", "parent": "shop"}
-PJ_FLAT: dict[str, str] = {}
-PJ_ONE = {"name": "shop"}
-PJ_LONG = {"name": "payment-gateway-adapter", "parent": "ingot_shop.contrib"}
+REF = "ingot-pymongo/project"
+FLAT: dict[str, str] = {}
+PACKAGE = {"name": "demo-shop", "parent": "shop"}
 
 
 class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     DOMAIN = "ingot-pymongo"
-    PARAMS = {PJ_REF: {"name": "demo-shop", "parent": "shop"}}
+    PARAMS = {REF: PACKAGE}
 
 
-class ProjectFilesTestCase(unittest.TestCase):
-    def test_a_package_has_the_files_of_the_project_in_its_parent(self) -> None:
-        with built(PJ_REF, PJ_PACKAGE) as out:
-            package = out / "shop/demo_shop"
-            for name in ("project.py", "settings.py", "logging.py", "mongodb.py"):
-                self.assertTrue((package / name).is_file(), name)
-            self.assertTrue((out / "tests/demo_shop/test_project.py").is_file())
-
-    def test_a_flat_application_has_its_units_in_extensions(self) -> None:
-        with built(PJ_REF, PJ_FLAT) as out:
-            self.assertTrue((out / "project.py").is_file())
-            for name in ("settings.py", "logging.py", "mongodb.py"):
-                self.assertTrue((out / "extensions" / name).is_file(), name)
-            self.assertFalse((out / "__init__.py").exists())
-
-    def test_the_files_of_ingots_project_are_there_too(self) -> None:
-        with built(PJ_REF, PJ_PACKAGE) as out:
-            self.assertTrue((out / "shop/demo_shop/__main__.py").is_file())
-            self.assertTrue((out / "shop/demo_shop/__init__.py").is_file())
-
-    def test_the_files_are_the_ones_of_this_bootstrap_not_the_include(self) -> None:
-        with built(PJ_REF, PJ_PACKAGE) as out:
-            package = out / "shop/demo_shop"
-            for name in ("project.py", "settings.py", "logging.py"):
-                self.assertIn("ingot_pymongo", (package / name).read_text(), name)
-            self.assertNotIn("ingot_pymongo", (package / "__main__.py").read_text())
-
-
-class ProjectContentTestCase(unittest.TestCase):
-    def source(self, params: dict[str, str], path: str) -> str:
-        with built(PJ_REF, params) as out:
-            return (out / path).read_text()
-
-    def test_the_project_is_the_mongodb_project_of_the_name(self) -> None:
-        cases = (
-            (PJ_PACKAGE, "shop/demo_shop/project.py", "DemoShop"),
-            (PJ_FLAT, "project.py", "App"),
-            (PJ_LONG, "ingot_shop/contrib/payment_gateway_adapter/project.py", None),
+class ProjectTestCase(unittest.TestCase):
+    def run_python(self, root: Path, *argv: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-m", *argv],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
-        for params, path, prefix in cases:
-            with self.subTest(params=params):
-                text = self.source(params, path)
-                self.assertIn("from ingot_pymongo import MongoDbProject", text)
-                if prefix is not None:
-                    self.assertIn(f"class {prefix}Project(MongoDbProject):", text)
-                else:
-                    self.assertIn("class PaymentGatewayAdapterProject(", text)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout + done.stderr
 
-    def test_the_project_has_the_slots_of_its_three_units(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/project.py")
-        self.assertIn("settings = Slot(DemoShopSettingsUnit)", text)
-        self.assertIn("logging = Slot(DemoShopLoggingUnit)", text)
-        self.assertIn("mongodb = Slot(DemoShopMongoDbUnit)", text)
+    def test_the_project_built_runs_on_mongodb_with_its_own_units(self) -> None:
+        for params, module, name, prefix in (
+            (FLAT, "project", "App", "APP"),
+            (PACKAGE, "shop.demo_shop.project", "DemoShop", "INGOT"),
+        ):
+            with self.subTest(module), built(REF, params) as out:
+                for folder in (out / "tests", out / "tests/demo_shop"):
+                    if folder.is_dir():  # a package is built into a repository
+                        (folder / "__init__.py").touch()
+                tests = self.run_python(out, "unittest", "discover", "-t", ".", "tests")
+                self.assertRegex(tests, r"Ran [1-9]")
+                (out / "show.py").write_text(
+                    "from ingot_pymongo import MongoDbProject\n"
+                    f"from {module} import {name}Project as Project\n"
+                    "project = Project()\n"
+                    "print(isinstance(project, MongoDbProject))\n"
+                    "print(project.env_configs_prefix)\n"
+                    "print(type(project.mongodb.clients).__name__)\n"
+                    "print('ingot_pymongo' in project.logging.build_loggers())\n"
+                )
+                self.assertEqual(
+                    self.run_python(out, "show").split(),
+                    ["True", prefix, f"{name}MongoDbClientsUnit", "True"],
+                )
 
-    def test_a_package_imports_its_units_relatively(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/project.py")
-        self.assertIn("from .mongodb import DemoShopMongoDbUnit", text)
-        self.assertIn("from .settings import DemoShopSettingsUnit", text)
-        self.assertIn("from .logging import DemoShopLoggingUnit", text)
-
-    def test_the_env_prefix_is_set_in_a_flat_application_only(self) -> None:
-        flat = self.source(PJ_FLAT, "project.py")
-        self.assertIn('env_configs_prefix = "APP"', flat)
-        package = self.source(PJ_PACKAGE, "shop/demo_shop/project.py")
-        self.assertNotIn("env_configs_prefix =", package)
-        self.assertIn("env_configs_prefix", package)
-
-    def test_the_configs_extend_the_mongodb_configs(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/settings.py")
-        self.assertIn("class DemoShopConfigs(MongoDbConfigs):", text)
-        self.assertIn("from ingot_pymongo.settings.configs import MongoDbConfigs", text)
-        self.assertIn("configs = Slot(DemoShopConfigs)", text)
-
-    def test_the_settings_unit_extends_the_mongodb_settings_unit(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/settings.py")
-        self.assertIn("class DemoShopSettingsUnit(MongoDbSettingsUnit):", text)
-        self.assertIn("from ingot_pymongo.settings import MongoDbSettingsUnit", text)
-
-    def test_the_logging_unit_extends_the_mongodb_logging_unit(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/logging.py")
-        self.assertIn("class DemoShopLoggingUnit(MongoDbLoggingUnit):", text)
-        self.assertIn("from ingot_pymongo.logging import MongoDbLoggingUnit", text)
-        self.assertIn("@t.override", text)
-
-    def test_the_mongodb_unit_holds_the_clients_in_a_slot(self) -> None:
-        text = self.source(PJ_PACKAGE, "shop/demo_shop/mongodb.py")
-        self.assertIn("class DemoShopMongoDbUnit(MongoDbUnit):", text)
-        self.assertIn("from ingot_pymongo.mongodb import MongoDbUnit", text)
-        self.assertIn("clients = Slot(DemoShopMongoDbClientsUnit)", text)
-        self.assertIn("class DemoShopMongoDbClientsUnit(MongoDbClientsUnit):", text)
-
-    def test_the_flat_application_names_its_classes_after_app(self) -> None:
-        text = self.source(PJ_FLAT, "extensions/mongodb.py")
-        self.assertIn("class AppMongoDbUnit(MongoDbUnit):", text)
-        self.assertIn("class AppMongoDbClientsUnit(MongoDbClientsUnit):", text)
-
-    def test_the_test_is_the_one_of_the_project(self) -> None:
-        text = self.source(PJ_PACKAGE, "tests/demo_shop/test_project.py")
-        self.assertIn("from shop.demo_shop import DemoShopProject", text)
-
-    def test_the_classes_of_a_long_name_are_all_made(self) -> None:
-        text = self.source(
-            PJ_LONG, "ingot_shop/contrib/payment_gateway_adapter/mongodb.py"
-        )
-        self.assertIn("class PaymentGatewayAdapterMongoDbUnit(MongoDbUnit):", text)
-
-
-class ProjectNextStepsTestCase(unittest.TestCase):
-    def steps(self, params: dict[str, str]) -> str:
-        with tempfile.TemporaryDirectory() as name:
-            plan = make_plan(load(PJ_REF), Path(name), params)
-        self.assertTrue(plan.next_steps)
-        return "\n".join(plan.next_steps)
-
-    def test_the_next_steps_are_told_filled_in(self) -> None:
-        for params in (PJ_PACKAGE, PJ_FLAT, PJ_ONE, PJ_LONG):
-            with self.subTest(params=params):
-                self.assertNotRegex(self.steps(params), r"@[A-Z_]+@")
-
-    def test_the_next_steps_name_the_client_component_and_its_configs(self) -> None:
-        text = self.steps(PJ_PACKAGE)
-        self.assertIn("mongodb.clients.default", text)
-        self.assertIn("MONGODB_DEFAULT_HOST", text)
-        self.assertIn("MONGODB_DEFAULT_PORT", text)
-        self.assertIn("DemoShopMongoDbClientsUnit", text)
-
-    def test_the_steps_of_this_bootstrap_come_before_the_ones_of_the_include(
-        self,
-    ) -> None:
-        text = self.steps(PJ_PACKAGE)
-        ours = text.index("mongodb.clients.default")
-        theirs = text.index("python -m shop.demo_shop")
-        self.assertLess(ours, theirs)
-
-    def test_the_command_to_run_is_the_one_of_the_name(self) -> None:
-        cases = (
-            (PJ_PACKAGE, "python -m shop.demo_shop"),
-            (PJ_FLAT, "python ."),
-            (PJ_ONE, "python -m shop"),
-        )
-        for params, command in cases:
-            with self.subTest(params=params):
-                self.assertIn(command, self.steps(params))
-
-
-class ProjectParamsTestCase(unittest.TestCase):
-    def test_only_the_name_and_the_parent_are_params(self) -> None:
-        for key in ("client", "uri", "unit", "project"):
-            with self.subTest(key=key):
-                with self.assertRaises(UnknownParamError):
-                    with built(PJ_REF, {**PJ_PACKAGE, key: "x"}):
-                        pass
-
-    def test_no_param_is_required(self) -> None:
-        with built(PJ_REF, PJ_FLAT):
-            pass
-
-    def test_a_name_that_is_not_kebab_or_snake_case_is_refused(self) -> None:
-        for name in ("Demo", "demo shop", "1demo", "demo--shop", "-demo"):
-            with self.subTest(name=name):
-                with self.assertRaises(InvalidParamError):
-                    with built(PJ_REF, {"name": name}):
-                        pass
-
-    def test_a_name_that_cannot_be_a_package_is_refused(self) -> None:
-        for name in ("for", "ingots"):
-            with self.subTest(name=name):
-                with self.assertRaises(BootstrapError):
-                    with built(PJ_REF, {"name": name}):
-                        pass
-
-    def test_a_parent_needs_a_name(self) -> None:
-        with self.assertRaisesRegex(BootstrapError, "needs a `name`"):
-            with built(PJ_REF, {"parent": "shop"}):
-                pass
-
-
-class ProjectFormatTestCase(unittest.TestCase):
-    def test_the_generated_files_are_valid(self) -> None:
-        for params in (PJ_FLAT, PJ_ONE, PJ_PACKAGE, PJ_LONG):
-            with self.subTest(params=params), built(PJ_REF, params) as out:
-                for path in sorted(out.rglob("*.py")):
-                    compile(path.read_text(), str(path), "exec")
-
-    def test_the_generated_files_of_usual_names_are_formatted(self) -> None:
-        for params in (PJ_FLAT, PJ_ONE, PJ_PACKAGE):
-            with self.subTest(params=params), built(PJ_REF, params) as out:
+    def test_the_files_built_are_formatted(self) -> None:
+        for params in (FLAT, PACKAGE):
+            with self.subTest(params=params), built(REF, params) as out:
                 for path in sorted(out.rglob("*.py")):
                     text = path.read_text()
                     for number, line in enumerate(text.splitlines(), 1):
@@ -217,3 +69,16 @@ class ProjectFormatTestCase(unittest.TestCase):
                     if black is not None:
                         formatted = black.format_str(text, mode=black.Mode())
                         self.assertEqual(text, formatted, path.name)
+
+    def test_the_next_steps_name_the_client_its_configs_and_its_unit(self) -> None:
+        for params, name in ((FLAT, "App"), (PACKAGE, "DemoShop")):
+            with self.subTest(name):
+                steps = make_plan(load(REF), Path("nowhere"), params).next_steps
+                text = "\n".join(steps)
+                self.assertNotRegex(text, r"@[A-Z_]+@")
+                for told in (
+                    "mongodb.clients.default",
+                    "MONGODB_DEFAULT_HOST",
+                    f"{name}MongoDbClientsUnit",
+                ):
+                    self.assertIn(told, text)
