@@ -5,6 +5,10 @@ up to 0.9.0 on TestPyPI are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.23.0] - 2026-12-31
+### Changed
+- Moved on to ingots 0.43.
+
 ## [0.22.0] - 2026-12-26
 ### Changed
 - Moved on to ingots 0.42.
